@@ -73,6 +73,14 @@ def as_number(value):
     return float(value)
 
 
+def as_text(value):
+    """Return the exact value as plain text, without trailing zeros or an exponent."""
+    text = format(value, "f")
+    if "." in text:
+        text = text.rstrip("0").rstrip(".")
+    return text
+
+
 def answer(pincode, serviceable, cod_allowed, max_cod, reason):
     return {
         "pincode": pincode,
@@ -100,7 +108,7 @@ def check(pincode, amount):
     if rule["limit_missing"]:
         return answer(pincode, True, False, max_cod, REASON_LIMIT_MISSING)
     if amount > lowest:
-        reason = f"COD amount {as_number(amount)} exceeds the limit of {as_number(lowest)}"
+        reason = f"COD amount {as_text(amount)} exceeds the limit of {as_text(lowest)}"
         return answer(pincode, True, False, max_cod, reason)
     return answer(pincode, True, True, max_cod, None)
 

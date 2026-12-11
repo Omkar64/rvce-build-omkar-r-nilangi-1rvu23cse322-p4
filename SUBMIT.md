@@ -61,12 +61,25 @@ The full list with CSV line numbers is in `ASSUMPTIONS.md`. In short:
 
 ## One thing the AI got wrong and how I caught it
 
-TODO: write this section in your own words before submitting.
+When the AI gave me the list of test addresses, its table said the three error cases return the JSON `{"error": "..."}`. Directly below the table it then said the same three cases show an error page in the browser saying "Bad Request". The two statements disagree, so I checked which one was true.
+
+I opened `http://127.0.0.1:5000/serviceability?pincode=56020&cod_amount=1200`. The status was 400, as expected, but the page was not an error page. It showed `{"error": "pincode must be exactly 6 digits"}`. The other two error cases also showed a JSON error. I then read `validate` and `serviceability` in `app.py`, which return the error as JSON with status 400, so the code was right and only the AI's description was wrong.
+
+The likely cause is the status line. A response for these cases starts with `HTTP/1.1 400 BAD REQUEST`, and the AI seems to have described that as a browser error page without opening the address. The fix was only to my notes: an error case passes when the browser shows the JSON error, not when it shows an error page.
 
 ## One bug I hit and how I fixed it
 
-TODO: write this section in your own words before submitting.
+I did not hit a serious bug. All the ordinary cases gave the expected answers. The one defect I found was in the message for an amount above the limit, and it showed up only with amounts that have many decimal places.
+
+The function `as_number` in `app.py` turns a value into a float when it is not a whole number, so that a limit of `5000` is shown as `5000` and not `5000.0`. The reason text used the same function for the amount. A float cannot hold a long decimal exactly. A request for pincode `560020` with `cod_amount=5000.00000000000000001` was refused, which is correct, but the reason read "COD amount 5000.0 exceeds the limit of 5000". That looks like a contradiction. With `cod_amount=123456789012345678.90` the reason showed the amount as "1.2345678901234568e+17".
+
+The fix was small. I added a function `as_text` that writes the exact value as plain text and removes trailing zeros, and the reason now uses it instead of `as_number`. The two requests now give "COD amount 5000.00000000000000001 exceeds the limit of 5000" and "COD amount 123456789012345678.9 exceeds the limit of 5000". `as_number` is still used for `max_cod` in the JSON, which was never wrong. The comparison itself was done on exact decimal values from the start, so only the text was affected, not the answers.
+
+
 
 ## What I would do with more time
 
-TODO: write this section in your own words before submitting.
+1. Add automated tests. The project has no test file, and I checked the 12 cases in the list one at a time by hand. I would put the same cases in a test file that calls `validate` and `check` directly, so that a change to the code or to the CSV can be re-checked with one command.
+2. Confirm my assumptions with the problem setter. Decisions 1 to 5 and 12 are my own reading of the data. The code follows `ASSUMPTIONS.md`, so if the panel expects a different answer for one of them, I would change the document and the code together.
+3. Decide on other amount formats. `cod_amount` must be digits with an optional decimal part, so `1500.00` is accepted, while `.5`, `5000.` and `1e3` return HTTP 400. I would decide whether to accept these and record the decision.
+
